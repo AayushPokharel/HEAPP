@@ -1,0 +1,18 @@
+# CODEOWNERS — maps paths to required reviewers.
+# Azure Repos auto-requests these reviewers on any PR touching the path.
+# The platform team reviews anything that ships to every environment at once.
+
+# Everything, by default, needs a platform reviewer.
+*                       @heapp-platform-team
+
+# Infrastructure modules ship to every environment — stricter ownership.
+/infra/modules/         @heapp-platform-team @heapp-security
+
+# Pipelines are the control plane for production. Guard them like production.
+/pipelines/             @heapp-platform-team
+
+# ADRs are reviewed like code.
+/docs/adr/              @heapp-platform-team
+
+# The app team owns their app source.
+/app/heapp-web/         @heapp-web-team

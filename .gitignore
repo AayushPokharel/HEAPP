@@ -1,0 +1,36 @@
+# Terraform
+**/.terraform/*
+*.tfstate
+*.tfstate.*
+crash.log
+crash.*.log
+*.tfvars.local
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+.terraformrc
+terraform.rc
+tfplan
+*.tfplan
+
+# Secrets / creds (defence in depth — these should never exist, but if they do, never commit)
+*.pem
+*.key
+.env
+.env.*
+azure.auth
+*.publishsettings
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+
+# App build artifacts
+**/bin/
+**/obj/
+node_modules/
+dist/

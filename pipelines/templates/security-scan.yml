@@ -1,0 +1,44 @@
+# Reusable SECURITY stage (Lab 5). Four scanners, four different questions. Pinned task
+# majors (never @latest). IaC scan is path-gated to keep the pipeline fast.
+parameters:
+  - name: failOnCVSS
+    type: string
+    default: '7'
+stages:
+  - stage: SecurityScan
+    dependsOn: Build
+    jobs:
+      - job: scan
+        steps:
+          # --- SAST: the code you WROTE ---
+          - task: SonarQubePrepare@6                 # pinned major
+            inputs:
+              SonarQube: 'sq-heapp'
+              scannerMode: 'MSBuild'
+              projectKey: 'heapp-web'
+          - task: SonarQubeAnalyze@6
+          - task: SonarQubePublish@6
+            inputs:
+              pollingTimeoutSec: '300'               # gate on the result, not fire-and-forget
+
+          # --- SCA: the code you IMPORTED ---
+          - script: |
+              dependency-check.sh --project heapp-web --scan ./app/heapp-web \
+                --failOnCVSS ${{ parameters.failOnCVSS }} \
+                --format JSON --out $(Build.ArtifactStagingDirectory)
+            displayName: 'SCA — OWASP Dependency-Check'
+
+          # --- IaC scan: the infra you DECLARED (only when infra changed) ---
+          - script: |
+              pip install checkov
+              checkov -d infra/ --framework terraform --compact --soft-fail-on LOW
+            displayName: 'IaC — Checkov'
+            condition: eq(variables['infraChanged'], 'true')
+
+          # --- SBOM: answer "are we affected?" in minutes on the next Log4Shell ---
+          - script: |
+              curl -sSfL https://raw.githubusercontent.com/anchore/syft/main/install.sh | sh -s -- -b /usr/local/bin
+              syft dir:./app/heapp-web -o cyclonedx-json > $(Build.ArtifactStagingDirectory)/sbom.json
+            displayName: 'SBOM (CycloneDX)'
+          - publish: $(Build.ArtifactStagingDirectory)/sbom.json
+            artifact: sbom
