@@ -1,25 +1,36 @@
-# heapp-web.yml — the application pipeline (Lab 5). Build → Security → (later) package/deploy.
-# Secrets come from a Key Vault-backed variable group — never from YAML literals.
 trigger:
-  branches: { include: [main] }
-  paths:    { include: [app/heapp-web/*] }
+  branches:
+    include:
+      - main
+  paths:
+    include:
+      - app/heapp-web/**
 
 variables:
-  - group: heapp-prod-secrets          # linked to Key Vault; provides SQL_CONN etc.
+  # - group: heapp-prod-secrets
+
   - name: buildConfiguration
     value: Release
-  - name: infraChanged
-    value: 'false'
 
 stages:
   - stage: Build
+    displayName: Build HEAPP Web
+
     jobs:
-      - job: build
-        pool: { vmImage: ubuntu-latest }
+      - job: Build
+        displayName: Build application
+
+        pool:
+          vmImage: ubuntu-latest
+
         steps:
-          - script: echo "build heapp-web ($(buildConfiguration))"
-            displayName: 'Build (placeholder — real build in the app repo)'
+          - checkout: self
+
+          - script: |
+              set -euo pipefail
+              echo "Building heapp-web ($(buildConfiguration))"
+            displayName: Build application
 
   - template: templates/security-scan.yml
     parameters:
-      failOnCVSS: '7'
+      failOnCVSS: "7"

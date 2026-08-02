@@ -1,6 +1,12 @@
-# CODEOWNERS — maps paths to required reviewers.
-# Azure Repos auto-requests these reviewers on any PR touching the path.
-# The platform team reviews anything that ships to every environment at once.
+# CODEOWNERS — INTENDED ownership map (documentation).
+#
+# IMPORTANT: Azure Repos does NOT read a CODEOWNERS file. It is a GitHub/GitLab convention.
+# This file is kept for the public GitHub mirror and as human-readable documentation only.
+# In Azure DevOps, path-based required reviewers are enforced by the branch policy
+# "Automatically included reviewers" — see SETUP.md (az repos policy required-reviewer ...).
+#
+# In the per-student model each student is solo in their own repo, so the path->team rules
+# below only become meaningful once this graduates into a shared team repo.
 
 # Everything, by default, needs a platform reviewer.
 *                       @heapp-platform-team

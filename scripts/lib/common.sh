@@ -8,8 +8,8 @@ else
   RED=""; GRN=""; YLW=""; BLU=""; DIM=""; RST=""
 fi
 
-pass()  { printf "  ${GRN}✓${RST} %s\n" "$1"; }
-fail()  { printf "  ${RED}✗${RST} %s\n" "$1"; FAILS=$((FAILS+1)); }
+pass()  { printf "  ${GRN}\xe2\x9c\x93${RST} %s\n" "$1"; }
+fail()  { printf "  ${RED}\xe2\x9c\x97${RST} %s\n" "$1"; FAILS=$((FAILS+1)); }
 warn()  { printf "  ${YLW}!${RST} %s\n" "$1"; WARNS=$((WARNS+1)); }
 info()  { printf "  ${DIM}%s${RST}\n" "$1"; }
 head1() { printf "\n${BLU}== %s ==${RST}\n" "$1"; }

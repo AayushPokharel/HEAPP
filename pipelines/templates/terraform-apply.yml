@@ -1,43 +1,70 @@
-# Reusable APPLY stage. Runs only after merge, from a protected Environment with an approval
-# check. Consumes the EXACT saved plan artifact — does not re-plan.
 parameters:
   - name: environment
     type: string
-  - name: serviceConnection      # the *-apply connection (Contributor, prod-Environment-scoped)
-    type: string
-  - name: workingDir
-    type: string
-  - name: azdoEnvironment        # Azure DevOps Environment with the manual approval check
+
+  - name: terraformVersion
     type: string
 
-stages:
-  - stage: Apply_${{ parameters.environment }}
-    jobs:
-      - deployment: apply
-        environment: ${{ parameters.azdoEnvironment }}   # approval gate lives here
-        strategy:
-          runOnce:
-            deploy:
-              steps:
-                - download: current
-                  artifact: tfplan-${{ parameters.environment }}
-                - task: TerraformInstaller@1
-                  inputs: { terraformVersion: 'latest' }
-                - task: AzureCLI@2
-                  displayName: 'terraform apply (saved plan)'
-                  inputs:
-                    azureSubscription: ${{ parameters.serviceConnection }}
-                    scriptType: bash
-                    scriptLocation: inlineScript
-                    addSpnToEnvironment: true
-                    inlineScript: |
-                      set -euo pipefail
-                      export ARM_USE_OIDC=true
-                      export ARM_CLIENT_ID=$servicePrincipalId
-                      export ARM_OIDC_TOKEN=$idToken
-                      export ARM_TENANT_ID=$tenantId
-                      export ARM_SUBSCRIPTION_ID=$(SUBSCRIPTION_ID)
-                      cd ${{ parameters.workingDir }}
-                      terraform init -input=false
-                      cp $(Pipeline.Workspace)/tfplan-${{ parameters.environment }}/tfplan ./tfplan
-                      terraform apply -input=false tfplan   # the artifact, not a fresh plan
+  - name: workingDirectory
+    type: string
+
+  - name: serviceConnection
+    type: string
+
+  - name: backendResourceGroup
+    type: string
+
+  - name: backendStorageAccount
+    type: string
+
+  - name: backendContainer
+    type: string
+
+steps:
+  - task: TerraformInstaller@1
+    displayName: Install Terraform
+    inputs:
+      terraformVersion: ${{ parameters.terraformVersion }}
+
+  - download: current
+    artifact: terraform-plan-${{ parameters.environment }}
+    displayName: Download Terraform plan
+
+  - task: AzureCLI@2
+    displayName: Terraform apply
+    inputs:
+      azureSubscription: ${{ parameters.serviceConnection }}
+      scriptType: bash
+      scriptLocation: inlineScript
+      addSpnToEnvironment: true
+      workingDirectory: ${{ parameters.workingDirectory }}
+
+      inlineScript: |
+        set -euo pipefail
+
+        # Recompute the SAME student id used at plan time so we init the SAME state key.
+        STUDENT="$(printf '%s' "${BUILD_REPOSITORY_NAME:-}" | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9' | cut -c1-12)"
+        if [ "${#STUDENT}" -lt 2 ]; then
+          echo "ERROR: could not derive a valid student id from repo name '${BUILD_REPOSITORY_NAME:-}'." >&2
+          exit 1
+        fi
+        echo "Student id: $STUDENT"
+
+        export ARM_CLIENT_ID="$servicePrincipalId"
+        export ARM_TENANT_ID="$tenantId"
+        export ARM_SUBSCRIPTION_ID="$(az account show --query id -o tsv)"
+        export ARM_USE_OIDC=true
+        export ARM_OIDC_TOKEN="$idToken"
+
+        terraform init \
+          -input=false \
+          -backend-config="resource_group_name=${{ parameters.backendResourceGroup }}" \
+          -backend-config="storage_account_name=${{ parameters.backendStorageAccount }}" \
+          -backend-config="container_name=${{ parameters.backendContainer }}" \
+          -backend-config="key=heapp-${STUDENT}-${{ parameters.environment }}.tfstate"
+
+        # The saved plan already contains the student value, so no -var needed here.
+        terraform apply \
+          -input=false \
+          -auto-approve \
+          "$(Pipeline.Workspace)/terraform-plan-${{ parameters.environment }}/${{ parameters.environment }}.tfplan"

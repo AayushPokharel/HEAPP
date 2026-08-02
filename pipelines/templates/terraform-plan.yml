@@ -1,40 +1,76 @@
-# Reusable PLAN stage. OIDC auth, read-only role. Publishes tfplan as an artifact and
-# posts a summary to the PR. The saved plan is the contract applied later — never re-planned.
 parameters:
   - name: environment
     type: string
-  - name: serviceConnection      # the *-plan connection (Reader)
+
+  - name: terraformVersion
     type: string
-  - name: workingDir
+
+  - name: workingDirectory
     type: string
 
-stages:
-  - stage: Plan_${{ parameters.environment }}
-    jobs:
-      - job: plan
-        steps:
-          - task: TerraformInstaller@1
-            inputs: { terraformVersion: 'latest' }
+  - name: serviceConnection
+    type: string
 
-          - task: AzureCLI@2
-            displayName: 'terraform plan (${{ parameters.environment }})'
-            inputs:
-              azureSubscription: ${{ parameters.serviceConnection }}
-              scriptType: bash
-              scriptLocation: inlineScript
-              addSpnToEnvironment: true
-              inlineScript: |
-                set -euo pipefail
-                export ARM_USE_OIDC=true
-                export ARM_CLIENT_ID=$servicePrincipalId
-                export ARM_OIDC_TOKEN=$idToken
-                export ARM_TENANT_ID=$tenantId
-                export ARM_SUBSCRIPTION_ID=$(SUBSCRIPTION_ID)
-                cd ${{ parameters.workingDir }}
-                terraform init -input=false
-                terraform plan -input=false -out=tfplan -var-file=${{ parameters.environment }}.tfvars
-                terraform show -no-color tfplan > $(Build.ArtifactStagingDirectory)/plan.txt
+  - name: backendResourceGroup
+    type: string
 
-          - publish: $(Build.ArtifactStagingDirectory)
-            artifact: tfplan-${{ parameters.environment }}
-            displayName: 'Publish saved plan (the contract)'
+  - name: backendStorageAccount
+    type: string
+
+  - name: backendContainer
+    type: string
+
+steps:
+  - task: TerraformInstaller@1
+    displayName: Install Terraform
+    inputs:
+      terraformVersion: ${{ parameters.terraformVersion }}
+
+  - task: AzureCLI@2
+    displayName: Terraform plan
+    inputs:
+      azureSubscription: ${{ parameters.serviceConnection }}
+      scriptType: bash
+      scriptLocation: inlineScript
+      addSpnToEnvironment: true
+      workingDirectory: ${{ parameters.workingDirectory }}
+
+      inlineScript: |
+        set -euo pipefail
+
+        # --- Per-student isolation -------------------------------------------------------------
+        # Derive a unique id from THIS repo's name (each student has their own repo in the project,
+        # so the repo name is unique). Sanitised to 2-12 lowercase alphanumerics to match the
+        # `student` variable's validation. This drives both the state key and the resource names,
+        # so no two students can ever collide.
+        STUDENT="$(printf '%s' "${BUILD_REPOSITORY_NAME:-}" | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9' | cut -c1-12)"
+        if [ "${#STUDENT}" -lt 2 ]; then
+          echo "ERROR: could not derive a valid student id (>=2 alphanumerics) from repo name '${BUILD_REPOSITORY_NAME:-}'." >&2
+          echo "Rename your repo to something with at least two letters/digits." >&2
+          exit 1
+        fi
+        echo "Student id: $STUDENT"
+        # ---------------------------------------------------------------------------------------
+
+        export ARM_CLIENT_ID="$servicePrincipalId"
+        export ARM_TENANT_ID="$tenantId"
+        export ARM_SUBSCRIPTION_ID="$(az account show --query id -o tsv)"
+        export ARM_USE_OIDC=true
+        export ARM_OIDC_TOKEN="$idToken"
+
+        terraform init \
+          -input=false \
+          -backend-config="resource_group_name=${{ parameters.backendResourceGroup }}" \
+          -backend-config="storage_account_name=${{ parameters.backendStorageAccount }}" \
+          -backend-config="container_name=${{ parameters.backendContainer }}" \
+          -backend-config="key=heapp-${STUDENT}-${{ parameters.environment }}.tfstate"
+
+        terraform plan \
+          -input=false \
+          -var="student=${STUDENT}" \
+          -var-file="environments/${{ parameters.environment }}.tfvars" \
+          -out="${{ parameters.environment }}.tfplan"
+
+  - publish: ${{ parameters.workingDirectory }}/${{ parameters.environment }}.tfplan
+    artifact: terraform-plan-${{ parameters.environment }}
+    displayName: Publish Terraform plan

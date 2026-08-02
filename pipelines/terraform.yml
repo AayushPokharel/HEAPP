@@ -1,0 +1,90 @@
+trigger:
+  branches:
+    include:
+      - main
+  paths:
+    include:
+      - infra/**
+
+parameters:
+  - name: environment
+    displayName: Environment
+    type: string
+    default: dev
+    values:
+      - dev
+      - test
+      - prod
+
+variables:
+  - name: terraformVersion
+    value: "1.13.5"
+
+  - name: workingDirectory
+    value: "$(System.DefaultWorkingDirectory)/infra"
+
+  - name: serviceConnection
+    value: "heapp-azure"
+
+  - name: backendResourceGroup
+    value: "rg-heapp-tfstate"
+
+  - name: backendStorageAccount
+    value: "heapptfstate"
+
+  - name: backendContainer
+    value: "tfstate"
+
+stages:
+  - stage: Plan
+    displayName: Terraform Plan
+
+    jobs:
+      - job: Plan
+        displayName: Plan ${{ parameters.environment }}
+
+        pool:
+          vmImage: ubuntu-latest
+
+        steps:
+          - checkout: self
+
+          - template: templates/terraform-plan.yml
+            parameters:
+              environment: ${{ parameters.environment }}
+              terraformVersion: $(terraformVersion)
+              workingDirectory: $(workingDirectory)
+              serviceConnection: $(serviceConnection)
+              backendResourceGroup: $(backendResourceGroup)
+              backendStorageAccount: $(backendStorageAccount)
+              backendContainer: $(backendContainer)
+
+  - stage: Apply
+    displayName: Terraform Apply
+    dependsOn: Plan
+    condition: succeeded()
+
+    jobs:
+      - deployment: Apply
+        displayName: Apply ${{ parameters.environment }}
+
+        pool:
+          vmImage: ubuntu-latest
+
+        environment: heapp-${{ parameters.environment }}
+
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - checkout: self
+
+                - template: templates/terraform-apply.yml
+                  parameters:
+                    environment: ${{ parameters.environment }}
+                    terraformVersion: $(terraformVersion)
+                    workingDirectory: $(workingDirectory)
+                    serviceConnection: $(serviceConnection)
+                    backendResourceGroup: $(backendResourceGroup)
+                    backendStorageAccount: $(backendStorageAccount)
+                    backendContainer: $(backendContainer)

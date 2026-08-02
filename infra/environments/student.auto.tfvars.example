@@ -1,0 +1,9 @@
+# LOCAL RUNS ONLY. Copy this file to `student.auto.tfvars` (same folder) and set your id.
+# Terraform auto-loads any *.auto.tfvars. You do NOT need this in the pipeline — there the
+# value is derived from your Azure DevOps repo name automatically.
+#
+#   cp student.auto.tfvars.example student.auto.tfvars
+#   # then edit:
+# student = "alice"      # 2-12 lowercase letters/digits, unique to you
+#
+# Equivalent without a file:  export TF_VAR_student=alice

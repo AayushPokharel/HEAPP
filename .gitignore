@@ -5,6 +5,8 @@
 crash.log
 crash.*.log
 *.tfvars.local
+**/*.auto.tfvars          # per-student local override (student.auto.tfvars) — never commit
+!**/*.auto.tfvars.example  # ...but keep the example
 override.tf
 override.tf.json
 *_override.tf

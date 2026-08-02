@@ -1,5 +1,10 @@
 # Reusable SECURITY stage (Lab 5). Four scanners, four different questions. Pinned task
-# majors (never @latest). IaC scan is path-gated to keep the pipeline fast.
+# majors (never @latest). The IaC scan is path-gated to keep the pipeline fast.
+#
+# What runs out of the box: infra-change detection, Checkov (when infra changed), and the SBOM.
+# What is intentionally left as Lab 5 wiring (needs external services / agent tools that are not
+# provisioned by the scaffold): SonarQube (needs a SonarQube server + a real build) and OWASP
+# Dependency-Check (CLI is not present on hosted agents). Both are commented with TODO(lab5).
 parameters:
   - name: failOnCVSS
     type: string
@@ -10,33 +15,58 @@ stages:
     jobs:
       - job: scan
         steps:
+          # Compute whether infra/ actually changed, so the IaC scan can be path-gated.
+          # Guarded for the shallow clone ADO uses by default (HEAD~1 may not exist).
+          - script: |
+              set -uo pipefail
+              if git rev-parse HEAD~1 >/dev/null 2>&1 \
+                 && git diff --name-only HEAD~1 HEAD -- infra/ | grep -q .; then
+                echo "##vso[task.setvariable variable=infraChanged]true"
+                echo "infra changes detected -> Checkov will run"
+              else
+                echo "##vso[task.setvariable variable=infraChanged]false"
+                echo "no infra changes (or shallow clone) -> Checkov will be skipped"
+              fi
+            displayName: 'Detect infra changes'
+
           # --- SAST: the code you WROTE ---
-          - task: SonarQubePrepare@6                 # pinned major
-            inputs:
-              SonarQube: 'sq-heapp'
-              scannerMode: 'MSBuild'
-              projectKey: 'heapp-web'
-          - task: SonarQubeAnalyze@6
-          - task: SonarQubePublish@6
-            inputs:
-              pollingTimeoutSec: '300'               # gate on the result, not fire-and-forget
+          # TODO(lab5): SonarQube 'MSBuild' mode needs a real `dotnet build` BETWEEN Prepare and
+          # Analyze, in THIS job (the Build stage's echo does not count and does not cross stages),
+          # plus a 'sq-heapp' service connection and the SonarQube extension. Wire those, then
+          # uncomment the three tasks below.
+          # - task: SonarQubePrepare@6
+          #   inputs:
+          #     SonarQube: 'sq-heapp'
+          #     scannerMode: 'MSBuild'
+          #     projectKey: 'heapp-web'
+          # - script: dotnet build ./app/heapp-web -c $(buildConfiguration)
+          #   displayName: 'Build (required for Sonar MSBuild analysis)'
+          # - task: SonarQubeAnalyze@6
+          # - task: SonarQubePublish@6
+          #   inputs:
+          #     pollingTimeoutSec: '300'
 
           # --- SCA: the code you IMPORTED ---
-          - script: |
-              dependency-check.sh --project heapp-web --scan ./app/heapp-web \
-                --failOnCVSS ${{ parameters.failOnCVSS }} \
-                --format JSON --out $(Build.ArtifactStagingDirectory)
-            displayName: 'SCA — OWASP Dependency-Check'
+          # TODO(lab5): the OWASP Dependency-Check CLI is NOT on ubuntu-latest hosted agents.
+          # Install it first, or use the marketplace 'dependency-check' task, then uncomment.
+          # - script: |
+          #     set -euo pipefail
+          #     dependency-check.sh --project heapp-web --scan ./app/heapp-web \
+          #       --failOnCVSS ${{ parameters.failOnCVSS }} \
+          #       --format JSON --out $(Build.ArtifactStagingDirectory)
+          #   displayName: 'SCA — OWASP Dependency-Check'
 
           # --- IaC scan: the infra you DECLARED (only when infra changed) ---
           - script: |
-              pip install checkov
+              set -euo pipefail
+              pip install --break-system-packages checkov
               checkov -d infra/ --framework terraform --compact --soft-fail-on LOW
             displayName: 'IaC — Checkov'
             condition: eq(variables['infraChanged'], 'true')
 
           # --- SBOM: answer "are we affected?" in minutes on the next Log4Shell ---
           - script: |
+              set -euo pipefail
               curl -sSfL https://raw.githubusercontent.com/anchore/syft/main/install.sh | sh -s -- -b /usr/local/bin
               syft dir:./app/heapp-web -o cyclonedx-json > $(Build.ArtifactStagingDirectory)/sbom.json
             displayName: 'SBOM (CycloneDX)'

@@ -7,9 +7,9 @@ source scripts/lib/common.sh
 
 FAILS=0; WARNS=0
 
-# min versions the program assumes
+# min versions the program assumes (terraform floor matches infra/versions.tf: >= 1.9.0)
 declare -A MIN=(
-  [az]="2.60.0" [terraform]="1.7.0" [ansible]="2.15.0" [docker]="24.0.0"
+  [az]="2.60.0" [terraform]="1.9.0" [ansible]="2.15.0" [docker]="24.0.0"
   [kubectl]="1.29.0" [helm]="3.14.0" [git]="2.40.0"
 )
 
@@ -45,18 +45,18 @@ head1 "Azure access"
 if az account show >/dev/null 2>&1; then
   SUB="$(az account show --query name -o tsv)"
   pass "az logged in — subscription: $SUB"
-  RG="rg-heapp-${USER:-student}"
-  if az group show -n "$RG" >/dev/null 2>&1; then
-    pass "resource group $RG exists"
-    # can we create+delete in it? (dry-run-ish: create a tag then remove)
-    if az group update -n "$RG" --tags preflight=ok >/dev/null 2>&1; then
-      pass "write access to $RG confirmed"
-      az group update -n "$RG" --tags >/dev/null 2>&1 || true
-    else
-      fail "no write access to $RG — check your RBAC role assignment"
-    fi
+  # In the per-student model Terraform creates your OWN resource group (rg-heapp-<student>-<env>-eus),
+  # so you do not need a pre-existing one — you just need to be able to create resources.
+  if [[ -n "${TF_VAR_student:-}" ]]; then
+    pass "TF_VAR_student set: ${TF_VAR_student} (local runs -> rg-heapp-${TF_VAR_student}-<env>-eus)"
   else
-    warn "resource group $RG not found — ask your instructor to assign one"
+    warn "TF_VAR_student not set — required for LOCAL terraform runs. e.g. export TF_VAR_student=<your-id>"
+    warn "(In the pipeline it is derived from your repo name automatically — nothing to set there.)"
+  fi
+  if az group list -o none >/dev/null 2>&1; then
+    pass "can list resource groups in the subscription"
+  else
+    warn "cannot list resource groups — check your access / service connection scope"
   fi
 else
   fail "not logged in — run: az login"
@@ -74,6 +74,6 @@ if [[ $FAILS -eq 0 ]]; then
   printf "  ${GRN}READY${RST} — %s warning(s). You may start Lab 1.\n\n" "$WARNS"
   exit 0
 else
-  printf "  ${RED}NOT READY${RST} — %s failure(s), %s warning(s). Fix the ✗ items above.\n\n" "$FAILS" "$WARNS"
+  printf "  ${RED}NOT READY${RST} — %s failure(s), %s warning(s). Fix the failed items above.\n\n" "$FAILS" "$WARNS"
   exit 1
 fi

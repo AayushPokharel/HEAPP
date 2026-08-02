@@ -1,32 +1,35 @@
-# build-validation.yml — Lab 1. The PR gate. Fast, cheap, runs on every PR into main.
-# Wire this as a Build Validation branch policy (scripts/setup-branch-policies.sh).
-trigger: none            # never runs on push; only as a PR policy
-pr:
-  branches:
-    include: [main]
+trigger: none
 
 pool:
   vmImage: ubuntu-latest
 
 steps:
   - checkout: self
-
-  - script: |
-      pipx install yamllint || pip install yamllint
-      yamllint -d relaxed pipelines/
-    displayName: 'Lint pipeline YAML'
-
-  - task: TerraformInstaller@1
-    inputs:
-      terraformVersion: 'latest'
-    displayName: 'Install Terraform'
+    displayName: Checkout repository
 
   - script: |
       set -euo pipefail
-      for d in infra/envs/dev infra/envs/prod infra/modules/*/ ; do
-        echo "== fmt+validate $d =="
-        terraform -chdir="$d" fmt -check -recursive
-        terraform -chdir="$d" init -backend=false -input=false
-        terraform -chdir="$d" validate
-      done
-    displayName: 'terraform fmt + validate (all roots and modules)'
+
+      pipx install yamllint
+      yamllint -d relaxed pipelines/
+    displayName: Lint pipeline YAML
+
+  - task: TerraformInstaller@1
+    displayName: Install Terraform
+    inputs:
+      terraformVersion: "1.13.5"
+
+  - script: |
+      set -euo pipefail
+      terraform fmt -check -recursive infra/
+    displayName: Terraform format check
+
+  - script: |
+      set -euo pipefail
+
+      terraform -chdir=infra init \
+        -backend=false \
+        -input=false
+
+      terraform -chdir=infra validate
+    displayName: Terraform validate
