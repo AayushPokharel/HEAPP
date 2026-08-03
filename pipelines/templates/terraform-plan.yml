@@ -28,6 +28,9 @@ steps:
 
   - task: AzureCLI@2
     displayName: Terraform plan
+    env:
+      WIN_ADMIN_PASSWORD: $(WIN_ADMIN_PASSWORD)
+      SSH_PUBLIC_KEY: $(SSH_PUBLIC_KEY)
     inputs:
       azureSubscription: ${{ parameters.serviceConnection }}
       scriptType: bash
@@ -50,6 +53,9 @@ steps:
           exit 1
         fi
         echo "Student id: $STUDENT"
+        printf '%s\n' "$SSH_PUBLIC_KEY" > "$(pwd)/lab_key.pub"
+        export TF_VAR_admin_ssh_public_key="$(pwd)/lab_key.pub"
+        export TF_VAR_windows_admin_password="$WIN_ADMIN_PASSWORD"
         # ---------------------------------------------------------------------------------------
 
         export ARM_CLIENT_ID="$servicePrincipalId"

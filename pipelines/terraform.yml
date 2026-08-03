@@ -17,6 +17,7 @@ parameters:
       - prod
 
 variables:
+  - group: heapp-lab
   - name: terraformVersion
     value: "1.13.5"
 
